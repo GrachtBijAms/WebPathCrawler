@@ -83,6 +83,7 @@ export class ElementInspector {
 
         for (const node of path) {
             if (node instanceof HTMLElement) {
+                console.log('Returning target:', node);
                 return node;
             }
         }
