@@ -70,6 +70,17 @@ export class ElementInspector {
     private getTargetElement(event: Event): HTMLElement | null {
         const path = event.composedPath();
 
+        console.table(
+            path.map((node, index) => ({
+                index,
+                type: node.constructor?.name,
+                tag: node instanceof Element ? node.tagName : '',
+                id: node instanceof Element ? node.id : '',
+                className: node instanceof HTMLElement ? node.className : '',
+                text: node.textContent?.trim().slice(0, 60)
+            }))
+        );
+
         for (const node of path) {
             if (node instanceof HTMLElement) {
                 return node;
