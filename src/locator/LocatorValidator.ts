@@ -1,4 +1,3 @@
-
 export type LocatorValidationResult = {
     valid: boolean;
     unique: boolean;
@@ -30,15 +29,14 @@ export class LocatorValidator {
             : expectedElement.ownerDocument;
         const matchedElements: Element[] = [];
 
-        // XPath evaluation is not supported across Shadow DOM boundaries.
-        // Do not validate a document-level XPath against a shadow-contained element.
+        // XPath cannot cross a Shadow DOM boundary.
         if (type === 'xpath' && isShadowRoot) {
             return this.createResult(
                 false,
                 false,
                 false,
                 0,
-                'XPath validation is not supported for elements inside Shadow DOM. Use the CSS locator within its shadow root.'
+                'XPath validation is not supported for elements inside Shadow DOM. Use the composed CSS locator.'
             );
         }
 
@@ -56,6 +54,62 @@ export class LocatorValidator {
                 for (let i = 0; i < xpathResult.snapshotLength; i++) {
                     const node = xpathResult.snapshotItem(i);
                     if (node instanceof Element) matchedElements.push(node);
+                }
+            } else if (type === 'css' && trimmedLocator.includes('>>>')) {
+                const segments = trimmedLocator.split('>>>').map(segment => segment.trim());
+
+                if (segments.length < 2) {
+                    return this.createResult(false, false, false, 0, 'Invalid composed CSS locator.');
+                }
+
+                let currentRoot: Document | ShadowRoot = expectedElement.ownerDocument;
+
+                for (let i = 0; i < segments.length; i++) {
+                    const match = segments[i].match(/^css=(.+)$/);
+
+                    if (!match) {
+                        return this.createResult(
+                            false,
+                            false,
+                            false,
+                            0,
+                            'Each composed locator segment must use the css= prefix.'
+                        );
+                    }
+
+                    const selector = match[1].trim();
+                    if (!selector) {
+                        return this.createResult(false, false, false, 0, 'Composed CSS selector cannot be empty.');
+                    }
+
+                    const matches = Array.from(currentRoot.querySelectorAll(selector));
+
+                    if (i < segments.length - 1) {
+                        if (matches.length !== 1) {
+                            return this.createResult(
+                                true,
+                                false,
+                                false,
+                                matches.length,
+                                `Shadow host selector "${selector}" matched ${matches.length} elements; exactly one is required.`
+                            );
+                        }
+
+                        const host = matches[0] as HTMLElement;
+                        if (!host.shadowRoot) {
+                            return this.createResult(
+                                true,
+                                false,
+                                false,
+                                0,
+                                `Element matched by "${selector}" does not expose an open ShadowRoot.`
+                            );
+                        }
+
+                        currentRoot = host.shadowRoot;
+                    } else {
+                        matchedElements.push(...matches);
+                    }
                 }
             } else if (type === 'css') {
                 matchedElements.push(...Array.from(queryRoot.querySelectorAll(trimmedLocator)));
