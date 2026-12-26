@@ -1,4 +1,3 @@
-
 import { HighlightManager } from './HighlightManager';
 import { XPathGenerator } from '../locator/XPathGenerator';
 import { CSSSelectorGenerator } from '../locator/CSSSelectorGenerator';
@@ -152,6 +151,10 @@ export class ElementInspector {
                 target
             );
 
+        const shadowValidation = shadowLocator
+            ? this.locatorValidator.validate(shadowLocator, 'css', target)
+            : null;
+
         // Analyze locator stability.
         const relativeStability =
             this.qualityAnalyzer.analyze(
@@ -215,6 +218,7 @@ export class ElementInspector {
         console.log('DOM analysis:', domAnalysis);
         console.log('Shadow DOM path:', shadowPath);
         console.log('Composed shadow locator:', shadowLocator);
+        console.log('Shadow locator validation:', shadowValidation);
 
         // Complete selection payload.
         const selection = {
@@ -235,6 +239,7 @@ export class ElementInspector {
             relativeValidation,
             absoluteValidation,
             cssValidation,
+            shadowValidation,
 
             rankedLocators,
 
