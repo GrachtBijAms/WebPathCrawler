@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "WebPathCrawler",
+  "version": "1.0.0",
+  "description": "Cross-browser web element inspector and locator generator",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel"
+  ],
+  "action": {
+    "default_title": "Open WebPathCrawler"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "background": {
+    "service_worker": "src/background.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/content/main.ts"]
+    }
+  ]
+}

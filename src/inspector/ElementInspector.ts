@@ -1,0 +1,280 @@
+
+import { HighlightManager } from './HighlightManager';
+import { XPathGenerator } from '../locator/XPathGenerator';
+import { CSSSelectorGenerator } from '../locator/CSSSelectorGenerator';
+import { LocatorQualityAnalyzer } from '../locator/LocatorQualityAnalyzer';
+import { LocatorValidator } from '../locator/LocatorValidator';
+import { LocatorRankingEngine } from '../locator/LocatorRankingEngine';
+import type { LocatorCandidate } from '../locator/LocatorTypes';
+
+import { SemanticAnalyzer } from './SemanticAnalyzer';
+import { DOMHierarchyAnalyzer } from './DOMHierarchyAnalyzer';
+import { AttributeUniquenessAnalyzer } from './AttributeUniquenessAnalyzer';
+
+export class ElementInspector {
+    private highlightManager: HighlightManager;
+    private xpathGenerator: XPathGenerator;
+    private cssSelectorGenerator: CSSSelectorGenerator;
+    private qualityAnalyzer: LocatorQualityAnalyzer;
+    private locatorValidator: LocatorValidator;
+    private rankingEngine: LocatorRankingEngine;
+    private semanticAnalyzer: SemanticAnalyzer;
+    private attributeUniquenessAnalyzer: AttributeUniquenessAnalyzer;
+    private domHierarchyAnalyzer: DOMHierarchyAnalyzer;
+
+    private active = false;
+
+    constructor() {
+        this.highlightManager = new HighlightManager();
+        this.xpathGenerator = new XPathGenerator();
+        this.cssSelectorGenerator = new CSSSelectorGenerator();
+        this.qualityAnalyzer = new LocatorQualityAnalyzer();
+        this.locatorValidator = new LocatorValidator();
+        this.rankingEngine = new LocatorRankingEngine();
+        this.semanticAnalyzer = new SemanticAnalyzer();
+        this.attributeUniquenessAnalyzer = new AttributeUniquenessAnalyzer();
+        this.domHierarchyAnalyzer = new DOMHierarchyAnalyzer();
+    }
+
+    start(): void {
+        if (this.active) return;
+
+        this.active = true;
+
+        console.log('Element inspection started');
+
+        this.highlightManager.hide();
+
+        document.addEventListener(
+            'pointermove',
+            this.handlePointerMove
+        );
+
+        document.addEventListener(
+            'click',
+            this.handleClick,
+            true
+        );
+
+        document.addEventListener(
+            'keydown',
+            this.handleKeyDown
+        );
+    }
+
+    private handlePointerMove = (event: PointerEvent): void => {
+        const target = event.target;
+
+        if (!(target instanceof HTMLElement)) return;
+
+        this.highlightManager.show(target);
+    };
+
+    private handleKeyDown = (event: KeyboardEvent): void => {
+        if (event.key === 'Escape') {
+            this.stop();
+        }
+    };
+
+    private handleClick = (event: MouseEvent): void => {
+        if (!this.active) return;
+
+        const target = event.target;
+
+        if (!(target instanceof HTMLElement)) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+
+        // Generate locators.
+        const relativeXPath =
+            this.xpathGenerator.generateRelative(target);
+
+        const absoluteXPath =
+            this.xpathGenerator.generateAbsolute(target);
+
+        const cssSelector =
+            this.cssSelectorGenerator.generateBest(target);
+
+        // Analyze semantic attributes.
+        const semanticAnalysis =
+            this.semanticAnalyzer.analyze(target);
+
+        // Analyze duplicate attributes.
+        const attributeAnalysis =
+            this.attributeUniquenessAnalyzer.analyze(target);
+
+        // Validate locators.
+        const relativeValidation =
+            this.locatorValidator.validate(
+                relativeXPath,
+                'xpath',
+                target
+            );
+
+        const absoluteValidation =
+            this.locatorValidator.validate(
+                absoluteXPath,
+                'xpath',
+                target
+            );
+
+        const cssValidation =
+            this.locatorValidator.validate(
+                cssSelector,
+                'css',
+                target
+            );
+
+        // Analyze locator stability.
+        const relativeStability =
+            this.qualityAnalyzer.analyze(
+                relativeXPath,
+                'xpath',
+                target
+            );
+
+        const absoluteStability =
+            this.qualityAnalyzer.analyze(
+                absoluteXPath,
+                'xpath',
+                target
+            );
+
+        const cssStability =
+            this.qualityAnalyzer.analyze(
+                cssSelector,
+                'css',
+                target
+            );
+
+        // Build locator candidates.
+        const candidates: LocatorCandidate[] = [
+            {
+                strategy: 'relative',
+                type: 'xpath',
+                value: relativeXPath,
+                validation: relativeValidation,
+                stabilityScore: relativeStability.score
+            },
+            {
+                strategy: 'absolute',
+                type: 'xpath',
+                value: absoluteXPath,
+                validation: absoluteValidation,
+                stabilityScore: absoluteStability.score
+            },
+            {
+                strategy: 'css',
+                type: 'css',
+                value: cssSelector,
+                validation: cssValidation,
+                stabilityScore: cssStability.score
+            }
+        ];
+
+        // Analyze DOM hierarchy.
+        const domAnalysis =
+            this.domHierarchyAnalyzer.analyze(target);
+
+        // Rank locator candidates.
+        const rankedLocators =
+            this.rankingEngine.rank(
+                candidates,
+                attributeAnalysis
+            );
+
+        console.log('Ranked locators:', rankedLocators);
+        console.log('Attribute analysis:', attributeAnalysis);
+        console.log('DOM analysis:', domAnalysis);
+
+        // Complete selection payload.
+        const selection = {
+            tagName: target.tagName.toLowerCase(),
+
+            relativeXPath,
+            absoluteXPath,
+            xpath: relativeXPath,
+
+            semanticAnalysis,
+            attributeAnalysis,
+            domAnalysis,
+
+            relativeUnique: relativeValidation.unique,
+            absoluteUnique: absoluteValidation.unique,
+            cssUnique: cssValidation.unique,
+
+            relativeValidation,
+            absoluteValidation,
+            cssValidation,
+
+            rankedLocators,
+
+            relativeStability,
+            absoluteStability,
+            cssStability,
+
+            cssSelector,
+
+            text: target.textContent?.trim() || ''
+        };
+
+        console.log('Selected element:', target);
+        console.log('Element selection:', selection);
+
+        // Save selection.
+        chrome.storage.local
+            .set({ lastSelection: selection })
+            .then(() => {
+                console.log('Selection saved successfully');
+            })
+            .catch(error => {
+                console.error(
+                    'Could not save selection:',
+                    error
+                );
+            });
+
+        // Send selection to side panel.
+        chrome.runtime
+            .sendMessage({
+                type: 'ELEMENT_SELECTED',
+                payload: selection
+            })
+            .catch(error => {
+                console.error(
+                    'Could not send selected element:',
+                    error
+                );
+            });
+
+        this.stop();
+    };
+
+    stop(): void {
+        if (!this.active) return;
+
+        this.active = false;
+
+        document.removeEventListener(
+            'pointermove',
+            this.handlePointerMove
+        );
+
+        document.removeEventListener(
+            'click',
+            this.handleClick,
+            true
+        );
+
+        document.removeEventListener(
+            'keydown',
+            this.handleKeyDown
+        );
+
+        this.highlightManager.hide();
+
+        console.log('Element inspection stopped');
+    }
+}
