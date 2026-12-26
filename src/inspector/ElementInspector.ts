@@ -61,14 +61,24 @@ export class ElementInspector {
             this.handleKeyDown
         );
     }
+private getTargetElement(event: Event): HTMLElement | null {
+    const path = event.composedPath();
 
-    private handlePointerMove = (event: PointerEvent): void => {
-        const target = event.target;
+    for (const node of path) {
+        if (node instanceof HTMLElement) {
+            return node;
+        }
+    }
 
-        if (!(target instanceof HTMLElement)) return;
+    return null;
+}
+private handlePointerMove = (event: PointerEvent): void => {
+    const target = this.getTargetElement(event);
 
-        this.highlightManager.show(target);
-    };
+    if (!target) return;
+
+    this.highlightManager.show(target);
+};
 
     private handleKeyDown = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') {
@@ -77,15 +87,12 @@ export class ElementInspector {
     };
 
     private handleClick = (event: MouseEvent): void => {
-        if (!this.active) return;
-
-        const target = event.target;
-
-        if (!(target instanceof HTMLElement)) return;
-
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
+    if (!this.active) return;
+    const target = this.getTargetElement(event);
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
 
         // Generate locators.
         const relativeXPath =
