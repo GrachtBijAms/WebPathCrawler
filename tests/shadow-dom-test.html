@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebPathCrawler Shadow DOM Test Page</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; margin: 2rem; line-height: 1.5; }
+    section { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    button { padding: .6rem 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>WebPathCrawler locator test</h1>
+  <p>Use the WebPathCrawler inspector and select each button below.</p>
+
+  <section>
+    <h2>1. Normal DOM</h2>
+    <button id="normal-button" data-testid="normal-button">Normal DOM button</button>
+  </section>
+
+  <section>
+    <h2>2. Single open Shadow DOM</h2>
+    <div id="single-shadow-host"></div>
+  </section>
+
+  <section>
+    <h2>3. Nested open Shadow DOM</h2>
+    <div id="outer-shadow-host"></div>
+  </section>
+
+  <script>
+    // Single open Shadow DOM.
+    const singleHost = document.querySelector("#single-shadow-host");
+    const singleRoot = singleHost.attachShadow({ mode: "open" });
+    singleRoot.innerHTML = `
+      <div class="component">
+        <button id="single-shadow-button" data-testid="single-shadow-button">
+          Single Shadow DOM button
+        </button>
+      </div>
+    `;
+
+    // Nested open Shadow DOM: outer host -> inner host -> target button.
+    const outerHost = document.querySelector("#outer-shadow-host");
+    const outerRoot = outerHost.attachShadow({ mode: "open" });
+    outerRoot.innerHTML = `
+      <div class="outer-component">
+        <div id="inner-shadow-host"></div>
+      </div>
+    `;
+
+    const innerHost = outerRoot.querySelector("#inner-shadow-host");
+    const innerRoot = innerHost.attachShadow({ mode: "open" });
+    innerRoot.innerHTML = `
+      <div class="inner-component">
+        <button id="nested-shadow-button" data-testid="nested-shadow-button">
+          Nested Shadow DOM button
+        </button>
+      </div>
+    `;
+  </script>
+</body>
+</html>
