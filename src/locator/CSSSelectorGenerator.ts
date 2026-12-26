@@ -121,9 +121,10 @@ export class CSSSelectorGenerator {
 
         while (current) {
             let segment = current.tagName.toLowerCase();
-            const parent = current.parentElement;
+            const parent = current.parentNode;
 
-            if (parent) {
+            // Include the ShadowRoot itself when calculating sibling position.
+            if (parent instanceof Element || parent instanceof ShadowRoot) {
                 const siblings = Array.from(parent.children).filter(
                     sibling => sibling.tagName === current!.tagName
                 );
