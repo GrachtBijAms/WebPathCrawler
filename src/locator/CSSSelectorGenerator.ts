@@ -21,51 +21,34 @@ export class CSSSelectorGenerator {
         value: string
     ): string {
         const tag = element.tagName.toLowerCase();
-
         return `${tag}[${attribute}="${this.escapeAttributeValue(value)}"]`;
+    }
+
+    // Return the document or ShadowRoot containing the element.
+    private getQueryRoot(element: Element): Document | ShadowRoot {
+        const root = element.getRootNode();
+        return root instanceof ShadowRoot ? root : element.ownerDocument;
     }
 
     // Generate a CSS selector using the element ID.
     generateById(element: HTMLElement): string | null {
         const id = element.id;
-
-        if (!id) {
-            return null;
-        }
+        if (!id) return null;
 
         const selector = `#${this.escapeIdentifier(id)}`;
-
-        return this.validateUniqueness(element, selector)
-            ? selector
-            : null;
+        return this.validateUniqueness(element, selector) ? selector : null;
     }
 
     // Generate a selector using dedicated testing attributes.
     generateByTestAttribute(element: HTMLElement): string | null {
-
-        const attributes = [
-            'data-testid',
-            'data-test',
-            'data-cy'
-        ];
+        const attributes = ['data-testid', 'data-test', 'data-cy'];
 
         for (const attribute of attributes) {
-
             const value = element.getAttribute(attribute);
+            if (!value) continue;
 
-            if (!value) {
-                continue;
-            }
-
-            const selector = this.buildAttributeSelector(
-                element,
-                attribute,
-                value
-            );
-
-            if (this.validateUniqueness(element, selector)) {
-                return selector;
-            }
+            const selector = this.buildAttributeSelector(element, attribute, value);
+            if (this.validateUniqueness(element, selector)) return selector;
         }
 
         return null;
@@ -73,141 +56,84 @@ export class CSSSelectorGenerator {
 
     // Generate a selector using meaningful attributes.
     generateByAttribute(element: HTMLElement): string | null {
-
-        const attributes = [
-            'name',
-            'aria-label',
-            'placeholder',
-            'role',
-            'type'
-        ];
+        const attributes = ['name', 'aria-label', 'placeholder', 'role', 'type'];
 
         for (const attribute of attributes) {
-
             const value = element.getAttribute(attribute);
+            if (!value) continue;
 
-            if (!value) {
-                continue;
-            }
-
-            const selector = this.buildAttributeSelector(
-                element,
-                attribute,
-                value
-            );
-
-            if (this.validateUniqueness(element, selector)) {
-                return selector;
-            }
+            const selector = this.buildAttributeSelector(element, attribute, value);
+            if (this.validateUniqueness(element, selector)) return selector;
         }
 
         return null;
     }
 
-    // Generate a selector using element classes.
+    // Generate a selector using stable element classes.
+    generateByClass(element: HTMLElement): string | null {
+        const classes = Array.from(element.classList);
+        if (classes.length === 0) return null;
 
-generateByClass(element: HTMLElement): string | null {
-
-    const classes = Array.from(element.classList);
-
-    if (classes.length === 0) {
-        return null;
-    }
-
-    // Reject classes that look automatically generated.
-    const stableClasses = classes.filter(
-        className => !this.isLikelyGeneratedClass(className)
-    );
-
-    if (stableClasses.length === 0) {
-        return null;
-    }
-
-    // Prefer a small number of meaningful classes.
-    // Avoid creating selectors containing every class.
-    const candidates: string[] = [];
-
-    for (const className of stableClasses) {
-
-        candidates.push(
-            `${element.tagName.toLowerCase()}.${this.escapeIdentifier(className)}`
+        const stableClasses = classes.filter(
+            className => !this.isLikelyGeneratedClass(className)
         );
-    }
 
-    // Try combinations of two stable classes.
-    for (let i = 0; i < stableClasses.length; i++) {
-        for (let j = i + 1; j < stableClasses.length; j++) {
+        if (stableClasses.length === 0) return null;
 
-            candidates.push(
-                `${element.tagName.toLowerCase()}.` +
-                `${this.escapeIdentifier(stableClasses[i])}.` +
-                `${this.escapeIdentifier(stableClasses[j])}`
-            );
+        const tag = element.tagName.toLowerCase();
+        const candidates: string[] = [];
+
+        for (const className of stableClasses) {
+            candidates.push(`${tag}.${this.escapeIdentifier(className)}`);
         }
-    }
 
-    for (const selector of candidates) {
-
-        if (this.validateUniqueness(element, selector)) {
-            return selector;
+        for (let i = 0; i < stableClasses.length; i++) {
+            for (let j = i + 1; j < stableClasses.length; j++) {
+                candidates.push(
+                    `${tag}.${this.escapeIdentifier(stableClasses[i])}.${this.escapeIdentifier(stableClasses[j])}`
+                );
+            }
         }
+
+        for (const selector of candidates) {
+            if (this.validateUniqueness(element, selector)) return selector;
+        }
+
+        return null;
     }
 
-    return null;
-}
+    private isLikelyGeneratedClass(className: string): boolean {
+        const patterns = [
+            /^x[a-z0-9]{5,}$/i,
+            /^[a-f0-9]{8,}$/i,
+            /^\d{6,}$/,
+            /__[a-z0-9_-]{5,}$/i,
+            /^(css|sc|jsx|emotion)-[a-z0-9_-]{5,}$/i
+        ];
 
-// Identify potentially generated CSS class names.
-private isLikelyGeneratedClass(className: string): boolean {
+        return patterns.some(pattern => pattern.test(className));
+    }
 
-    const patterns = [
-
-        // Common obfuscated class patterns.
-        /^x[a-z0-9]{5,}$/i,
-
-        // Long hexadecimal or hash-like values.
-        /^[a-f0-9]{8,}$/i,
-
-        // Long numeric identifiers.
-        /^\d{6,}$/,
-
-        // CSS module-style generated names.
-        /__[a-z0-9_-]{5,}$/i,
-
-        // Common generated framework prefixes.
-        /^(css|sc|jsx|emotion)-[a-z0-9_-]{5,}$/i
-    ];
-
-    return patterns.some(pattern => pattern.test(className));
-}
-
-
-    // Generate the shortest unique DOM hierarchy selector.
+    // Generate the shortest unique DOM hierarchy selector within the same root.
     generateByHierarchy(element: HTMLElement): string {
-
         const path: string[] = [];
         let current: HTMLElement | null = element;
 
         while (current) {
-
             let segment = current.tagName.toLowerCase();
+            const parent = current.parentElement;
 
-const parent: HTMLElement | null = current.parentElement;
+            if (parent) {
+                const siblings = Array.from(parent.children).filter(
+                    sibling => sibling.tagName === current!.tagName
+                );
 
-if (parent) {
-    const currentTagName = current.tagName;
-
-    const siblings = Array.from(parent.children).filter(
-        (sibling: Element) => sibling.tagName === currentTagName
-    );
-
-    if (siblings.length > 1) {
-        const index = siblings.indexOf(current) + 1;
-        segment += `:nth-of-type(${index})`;
-    }
-}
+                if (siblings.length > 1) {
+                    segment += `:nth-of-type(${siblings.indexOf(current) + 1})`;
+                }
+            }
 
             path.unshift(segment);
-
             const selector = path.join(' > ');
 
             if (this.validateUniqueness(element, selector)) {
@@ -220,37 +146,20 @@ if (parent) {
         return path.join(' > ');
     }
 
-    // Validate whether a selector uniquely identifies the element.
-    validateUniqueness(
-        element: HTMLElement,
-        selector: string
-    ): boolean {
-
+    // Validate uniqueness inside the element's own Document or ShadowRoot.
+    validateUniqueness(element: HTMLElement, selector: string): boolean {
         try {
+            const result = this.getQueryRoot(element).querySelectorAll(selector);
 
-            const doc = element.ownerDocument;
-
-            const result = doc.querySelectorAll(selector);
-
-            return (
-                result.length === 1 &&
-                result[0] === element
-            );
-
+            return result.length === 1 && result[0] === element;
         } catch (error) {
-
-            console.error(
-                'CSS selector validation failed:',
-                error
-            );
-
+            console.error('CSS selector validation failed:', error);
             return false;
         }
     }
 
-    // Generate the best available CSS selector.
+    // Generate the best available CSS selector in the element's own root.
     generateBest(element: HTMLElement): string {
-
         const strategies = [
             () => this.generateById(element),
             () => this.generateByTestAttribute(element),
@@ -259,12 +168,8 @@ if (parent) {
         ];
 
         for (const strategy of strategies) {
-
             const selector = strategy();
-
-            if (selector) {
-                return selector;
-            }
+            if (selector) return selector;
         }
 
         return this.generateByHierarchy(element);
