@@ -5,6 +5,7 @@ import { CSSSelectorGenerator } from '../locator/CSSSelectorGenerator';
 import { LocatorQualityAnalyzer } from '../locator/LocatorQualityAnalyzer';
 import { LocatorValidator } from '../locator/LocatorValidator';
 import { LocatorRankingEngine } from '../locator/LocatorRankingEngine';
+import { ShadowDOMLocator } from '../locator/ShadowDOMLocator';
 import type { LocatorCandidate } from '../locator/LocatorTypes';
 
 import { SemanticAnalyzer } from './SemanticAnalyzer';
@@ -21,6 +22,7 @@ export class ElementInspector {
     private semanticAnalyzer: SemanticAnalyzer;
     private attributeUniquenessAnalyzer: AttributeUniquenessAnalyzer;
     private domHierarchyAnalyzer: DOMHierarchyAnalyzer;
+    private shadowDOMLocator: ShadowDOMLocator;
 
     private active = false;
 
@@ -34,6 +36,7 @@ export class ElementInspector {
         this.semanticAnalyzer = new SemanticAnalyzer();
         this.attributeUniquenessAnalyzer = new AttributeUniquenessAnalyzer();
         this.domHierarchyAnalyzer = new DOMHierarchyAnalyzer();
+        this.shadowDOMLocator = new ShadowDOMLocator();
     }
 
     start(): void {
@@ -61,24 +64,26 @@ export class ElementInspector {
             this.handleKeyDown
         );
     }
-private getTargetElement(event: Event): HTMLElement | null {
-    const path = event.composedPath();
 
-    for (const node of path) {
-        if (node instanceof HTMLElement) {
-            return node;
+    private getTargetElement(event: Event): HTMLElement | null {
+        const path = event.composedPath();
+
+        for (const node of path) {
+            if (node instanceof HTMLElement) {
+                return node;
+            }
         }
+
+        return null;
     }
 
-    return null;
-}
-private handlePointerMove = (event: PointerEvent): void => {
-    const target = this.getTargetElement(event);
+    private handlePointerMove = (event: PointerEvent): void => {
+        const target = this.getTargetElement(event);
 
-    if (!target) return;
+        if (!target) return;
 
-    this.highlightManager.show(target);
-};
+        this.highlightManager.show(target);
+    };
 
     private handleKeyDown = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') {
@@ -87,12 +92,14 @@ private handlePointerMove = (event: PointerEvent): void => {
     };
 
     private handleClick = (event: MouseEvent): void => {
-    if (!this.active) return;
-    const target = this.getTargetElement(event);
-    if (!target) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
+        if (!this.active) return;
+
+        const target = this.getTargetElement(event);
+        if (!target) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
 
         // Generate locators.
         const relativeXPath =
@@ -103,6 +110,17 @@ private handlePointerMove = (event: PointerEvent): void => {
 
         const cssSelector =
             this.cssSelectorGenerator.generateBest(target);
+
+        // Detect Shadow DOM boundaries and compose a host-to-target locator.
+        const shadowPath = this.shadowDOMLocator.getPath(target);
+
+        const shadowLocator = shadowPath.isInsideShadowDOM
+            ? this.shadowDOMLocator.buildLocator(
+                target,
+                cssSelector,
+                'css'
+            )
+            : null;
 
         // Analyze semantic attributes.
         const semanticAnalysis =
@@ -195,6 +213,8 @@ private handlePointerMove = (event: PointerEvent): void => {
         console.log('Ranked locators:', rankedLocators);
         console.log('Attribute analysis:', attributeAnalysis);
         console.log('DOM analysis:', domAnalysis);
+        console.log('Shadow DOM path:', shadowPath);
+        console.log('Composed shadow locator:', shadowLocator);
 
         // Complete selection payload.
         const selection = {
@@ -223,6 +243,15 @@ private handlePointerMove = (event: PointerEvent): void => {
             cssStability,
 
             cssSelector,
+
+            shadowDOM: {
+                isInsideShadowDOM: shadowPath.isInsideShadowDOM,
+                hosts: shadowPath.hosts.map(host => ({
+                    tagName: host.tagName.toLowerCase(),
+                    id: host.id || ''
+                })),
+                locator: shadowLocator
+            },
 
             text: target.textContent?.trim() || ''
         };
