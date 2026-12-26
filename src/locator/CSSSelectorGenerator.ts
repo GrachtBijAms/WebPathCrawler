@@ -141,7 +141,7 @@ export class CSSSelectorGenerator {
                 return selector;
             }
 
-            current = parent;
+            current = current.parentElement;
         }
 
         return path.join(' > ');
