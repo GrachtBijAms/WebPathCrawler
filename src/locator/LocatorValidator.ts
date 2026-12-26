@@ -20,22 +20,31 @@ export class LocatorValidator {
         const trimmedLocator = locator.trim();
 
         if (!trimmedLocator) {
+            return this.createResult(false, false, false, 0, 'Locator cannot be empty.');
+        }
+
+        const root = expectedElement.getRootNode();
+        const isShadowRoot = root instanceof ShadowRoot;
+        const queryRoot: Document | ShadowRoot = isShadowRoot
+            ? root
+            : expectedElement.ownerDocument;
+        const matchedElements: Element[] = [];
+
+        // XPath evaluation is not supported across Shadow DOM boundaries.
+        // Do not validate a document-level XPath against a shadow-contained element.
+        if (type === 'xpath' && isShadowRoot) {
             return this.createResult(
                 false,
                 false,
                 false,
                 0,
-                'Locator cannot be empty.'
+                'XPath validation is not supported for elements inside Shadow DOM. Use the CSS locator within its shadow root.'
             );
         }
 
-        const doc = expectedElement.ownerDocument;
-        const matchedElements: Element[] = [];
-
         try {
-
             if (type === 'xpath') {
-
+                const doc = expectedElement.ownerDocument;
                 const xpathResult = doc.evaluate(
                     trimmedLocator,
                     doc,
@@ -44,29 +53,13 @@ export class LocatorValidator {
                     null
                 );
 
-                for (
-                    let i = 0;
-                    i < xpathResult.snapshotLength;
-                    i++
-                ) {
-
+                for (let i = 0; i < xpathResult.snapshotLength; i++) {
                     const node = xpathResult.snapshotItem(i);
-
-                    if (node instanceof Element) {
-                        matchedElements.push(node);
-                    }
+                    if (node instanceof Element) matchedElements.push(node);
                 }
-
             } else if (type === 'css') {
-
-                matchedElements.push(
-                    ...Array.from(
-                        doc.querySelectorAll(trimmedLocator)
-                    )
-                );
-
+                matchedElements.push(...Array.from(queryRoot.querySelectorAll(trimmedLocator)));
             } else {
-
                 return this.createResult(
                     false,
                     false,
@@ -75,13 +68,8 @@ export class LocatorValidator {
                     `Unsupported locator type: ${type}`
                 );
             }
-
         } catch (error) {
-
-            const errorMessage =
-                error instanceof Error
-                    ? error.message
-                    : String(error);
+            const errorMessage = error instanceof Error ? error.message : String(error);
 
             return this.createResult(
                 false,
@@ -93,38 +81,22 @@ export class LocatorValidator {
         }
 
         const count = matchedElements.length;
-
         const unique = count === 1;
-
-        const matchedElement =
-            matchedElements.includes(expectedElement);
+        const matchedElement = matchedElements.includes(expectedElement);
 
         let message: string;
 
         if (count === 0) {
-
             message = 'Locator did not match any elements.';
-
         } else if (!matchedElement) {
-
             message = 'Locator matched elements, but not the selected element.';
-
         } else if (!unique) {
-
             message = `Locator identifies the selected element but also matches ${count - 1} other element(s).`;
-
         } else {
-
             message = 'Locator uniquely identifies the selected element.';
         }
 
-        return this.createResult(
-            true,
-            unique,
-            matchedElement,
-            count,
-            message
-        );
+        return this.createResult(true, unique, matchedElement, count, message);
     }
 
     private createResult(
@@ -134,13 +106,6 @@ export class LocatorValidator {
         count: number,
         message: string
     ): LocatorValidationResult {
-
-        return {
-            valid,
-            unique,
-            matchedElement,
-            count,
-            message
-        };
+        return { valid, unique, matchedElement, count, message };
     }
 }
