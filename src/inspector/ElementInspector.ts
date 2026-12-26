@@ -10,6 +10,7 @@ import type { LocatorCandidate } from '../locator/LocatorTypes';
 import { SemanticAnalyzer } from './SemanticAnalyzer';
 import { DOMHierarchyAnalyzer } from './DOMHierarchyAnalyzer';
 import { AttributeUniquenessAnalyzer } from './AttributeUniquenessAnalyzer';
+import { AttributeCollector } from './AttributeCollector';
 
 export class ElementInspector {
     private highlightManager: HighlightManager;
@@ -20,6 +21,7 @@ export class ElementInspector {
     private rankingEngine: LocatorRankingEngine;
     private semanticAnalyzer: SemanticAnalyzer;
     private attributeUniquenessAnalyzer: AttributeUniquenessAnalyzer;
+    private attributeCollector: AttributeCollector;
     private domHierarchyAnalyzer: DOMHierarchyAnalyzer;
     private shadowDOMLocator: ShadowDOMLocator;
 
@@ -34,6 +36,7 @@ export class ElementInspector {
         this.rankingEngine = new LocatorRankingEngine();
         this.semanticAnalyzer = new SemanticAnalyzer();
         this.attributeUniquenessAnalyzer = new AttributeUniquenessAnalyzer();
+        this.attributeCollector = new AttributeCollector();
         this.domHierarchyAnalyzer = new DOMHierarchyAnalyzer();
         this.shadowDOMLocator = new ShadowDOMLocator();
     }
@@ -125,7 +128,10 @@ export class ElementInspector {
         const semanticAnalysis =
             this.semanticAnalyzer.analyze(target);
 
-        // Analyze duplicate attributes.
+        // Collect all element attributes and check their uniqueness in the current root.
+        const attributeSnapshot = this.attributeCollector.collect(target);
+
+        // Analyze duplicate attributes using the existing analyzer.
         const attributeAnalysis =
             this.attributeUniquenessAnalyzer.analyze(target);
 
@@ -215,6 +221,7 @@ export class ElementInspector {
 
         console.log('Ranked locators:', rankedLocators);
         console.log('Attribute analysis:', attributeAnalysis);
+        console.log('Collected element attributes:', attributeSnapshot);
         console.log('DOM analysis:', domAnalysis);
         console.log('Shadow DOM path:', shadowPath);
         console.log('Composed shadow locator:', shadowLocator);
@@ -230,6 +237,7 @@ export class ElementInspector {
 
             semanticAnalysis,
             attributeAnalysis,
+            attributeSnapshot,
             domAnalysis,
 
             relativeUnique: relativeValidation.unique,
